@@ -6,6 +6,16 @@ const wagonsEl = document.getElementById('wagons');
 const tile = 21;
 const WAGON_POINTS = 100;
 const WAGON_COUNT = 16;
+const IC4_COLORS = {
+  body: '#f8fafc',
+  bodyShadow: '#cbd5e1',
+  roof: '#94a3b8',
+  red: '#c8102e',
+  redDark: '#8f1021',
+  windowBand: '#0f172a',
+  windowGlint: '#7dd3fc',
+  wheel: '#111'
+};
 const map = [
   '11111111111111111111',
   '10000000010000000001',
@@ -117,56 +127,80 @@ function directionAngle(dir) {
 }
 
 function drawWheel(x, y, r = 2.4) {
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = IC4_COLORS.wheel;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function drawLocomotive() {
-  const cx = locomotive.x * tile + tile / 2;
-  const cy = locomotive.y * tile + tile / 2;
-
+function drawTrainUnit(x, y, dir, options = {}) {
+  const cx = x * tile + tile / 2;
+  const cy = y * tile + tile / 2;
+  const { cab = false, pickup = false, index = 0 } = options;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(directionAngle(locomotive.dir));
+  ctx.rotate(directionAngle(dir));
 
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(-6, -5, 13, 10);
-  ctx.fillStyle = '#991b1b';
-  ctx.fillRect(-9, -7, 7, 13);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(5, -3, 5, 6);
-  ctx.fillStyle = '#111827';
-  ctx.fillRect(-7, -4, 4, 4);
-  ctx.fillRect(1, -8, 4, 4);
-  drawWheel(-5, 7);
-  drawWheel(4, 7);
+  ctx.fillStyle = IC4_COLORS.bodyShadow;
+  ctx.fillRect(-8, -6, 15, 12);
+  ctx.fillStyle = IC4_COLORS.body;
+  ctx.fillRect(-7, -7, 14, 12);
+  ctx.fillStyle = IC4_COLORS.roof;
+  ctx.fillRect(-6, -8, 12, 3);
+  ctx.fillStyle = IC4_COLORS.windowBand;
+  ctx.fillRect(-4, -5, 9, 4);
+  ctx.fillStyle = IC4_COLORS.windowGlint;
+  ctx.fillRect(-3, -4, 2, 1);
 
+  ctx.fillStyle = pickup ? '#ef4444' : IC4_COLORS.red;
+  ctx.fillRect(-7, 1, 4, 5);
+  if (!cab) ctx.fillRect(4, 1, 3, 5);
+
+  if (cab) {
+    ctx.fillStyle = IC4_COLORS.red;
+    ctx.beginPath();
+    ctx.moveTo(5, -7);
+    ctx.lineTo(10, -4);
+    ctx.lineTo(10, 4);
+    ctx.lineTo(5, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = IC4_COLORS.redDark;
+    ctx.fillRect(6, 4, 2, 3);
+    ctx.fillStyle = IC4_COLORS.windowBand;
+    ctx.beginPath();
+    ctx.moveTo(4, -5);
+    ctx.lineTo(8, -3);
+    ctx.lineTo(8, 2);
+    ctx.lineTo(4, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(8, -1, 2, 1);
+    ctx.fillRect(8, 3, 2, 1);
+    ctx.fillStyle = IC4_COLORS.windowBand;
+    ctx.font = '4px Arial';
+    ctx.fillText('DSB', -7, 0);
+  } else {
+    ctx.fillStyle = index % 2 === 0 ? IC4_COLORS.bodyShadow : '#e2e8f0';
+    ctx.fillRect(-1, 2, 3, 4);
+  }
+
+  drawWheel(-5, 7, 1.7);
+  drawWheel(4, 7, 1.7);
   ctx.restore();
 }
 
-function drawTrainCar(x, y, index) {
-  const px = x * tile;
-  const py = y * tile;
-  ctx.fillStyle = index % 2 === 0 ? '#16a34a' : '#0ea5e9';
-  ctx.fillRect(px + 3, py + 5, tile - 6, tile - 10);
-  ctx.fillStyle = '#dbeafe';
-  ctx.fillRect(px + 6, py + 7, 4, 4);
-  ctx.fillRect(px + 12, py + 7, 4, 4);
-  drawWheel(px + 6, py + tile - 4, 2);
-  drawWheel(px + tile - 6, py + tile - 4, 2);
+function drawLocomotive() {
+  drawTrainUnit(locomotive.x, locomotive.y, locomotive.dir, { cab: true });
+}
+
+function drawTrainCar(x, y, index, dir) {
+  drawTrainUnit(x, y, dir, { index });
 }
 
 function drawWagonPickup(x, y) {
-  const px = x * tile;
-  const py = y * tile;
-  ctx.fillStyle = '#f97316';
-  ctx.fillRect(px + 5, py + 7, tile - 10, 8);
-  ctx.fillStyle = '#fed7aa';
-  ctx.fillRect(px + 8, py + 9, 5, 3);
-  drawWheel(px + 7, py + 16, 1.8);
-  drawWheel(px + tile - 7, py + 16, 1.8);
+  drawTrainUnit(x, y, { x: 1, y: 0 }, { pickup: true });
 }
 
 function draw() {
@@ -188,7 +222,7 @@ function draw() {
   }
 
   for (let i = trainCars.length - 1; i >= 0; i--) {
-    drawTrainCar(trainCars[i].x, trainCars[i].y, i);
+    drawTrainCar(trainCars[i].x, trainCars[i].y, i, trainCars[i].dir);
   }
   drawLocomotive();
 
@@ -228,14 +262,15 @@ function moveTrain() {
   if (!isWall(locomotive.x + locomotive.nextDir.x, locomotive.y + locomotive.nextDir.y)) {
     locomotive.dir = locomotive.nextDir;
   }
-  const previousLocomotive = { x: locomotive.x, y: locomotive.y };
-  const previousCars = trainCars.map(car => ({ x: car.x, y: car.y }));
+  const previousLocomotive = { x: locomotive.x, y: locomotive.y, dir: locomotive.dir };
+  const previousCars = trainCars.map(car => ({ x: car.x, y: car.y, dir: car.dir }));
   if (!stepEntity(locomotive, locomotive.dir)) return;
 
   for (let i = 0; i < trainCars.length; i++) {
     const follower = i === 0 ? previousLocomotive : previousCars[i - 1];
     trainCars[i].x = follower.x;
     trainCars[i].y = follower.y;
+    trainCars[i].dir = follower.dir;
   }
 
   const key = `${locomotive.x},${locomotive.y}`;
@@ -243,7 +278,7 @@ function moveTrain() {
     wagonPickups.delete(key);
     score += WAGON_POINTS;
     const newCarPosition = previousCars.length > 0 ? previousCars[previousCars.length - 1] : previousLocomotive;
-    trainCars.push({ x: newCarPosition.x, y: newCarPosition.y });
+    trainCars.push({ x: newCarPosition.x, y: newCarPosition.y, dir: newCarPosition.dir });
     updateHud();
     playPickupJingle();
   }
